@@ -10,33 +10,91 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ContatoRouteImport } from './routes/contato'
+import { Route as HubIaRouteImport } from './routes/hub-ia'
+import { Route as NumvaptRouteImport } from './routes/numvapt'
+import { Route as OGrupoRouteImport } from './routes/o-grupo'
+import { Route as SolucoesRouteImport } from './routes/solucoes'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContatoRoute = ContatoRouteImport.update({
+  id: '/contato',
+  path: '/contato',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HubIaRoute = HubIaRouteImport.update({
+  id: '/hub-ia',
+  path: '/hub-ia',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NumvaptRoute = NumvaptRouteImport.update({
+  id: '/numvapt',
+  path: '/numvapt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OGrupoRoute = OGrupoRouteImport.update({
+  id: '/o-grupo',
+  path: '/o-grupo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SolucoesRoute = SolucoesRouteImport.update({
+  id: '/solucoes',
+  path: '/solucoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/contato': typeof ContatoRoute
+  '/hub-ia': typeof HubIaRoute
+  '/numvapt': typeof NumvaptRoute
+  '/o-grupo': typeof OGrupoRoute
+  '/solucoes': typeof SolucoesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/contato': typeof ContatoRoute
+  '/hub-ia': typeof HubIaRoute
+  '/numvapt': typeof NumvaptRoute
+  '/o-grupo': typeof OGrupoRoute
+  '/solucoes': typeof SolucoesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/contato': typeof ContatoRoute
+  '/hub-ia': typeof HubIaRoute
+  '/numvapt': typeof NumvaptRoute
+  '/o-grupo': typeof OGrupoRoute
+  '/solucoes': typeof SolucoesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/contato' | '/hub-ia' | '/numvapt' | '/o-grupo' | '/solucoes'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/contato' | '/hub-ia' | '/numvapt' | '/o-grupo' | '/solucoes'
+  id:
+    | '__root__'
+    | '/'
+    | '/contato'
+    | '/hub-ia'
+    | '/numvapt'
+    | '/o-grupo'
+    | '/solucoes'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ContatoRoute: typeof ContatoRoute
+  HubIaRoute: typeof HubIaRoute
+  NumvaptRoute: typeof NumvaptRoute
+  OGrupoRoute: typeof OGrupoRoute
+  SolucoesRoute: typeof SolucoesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +106,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contato': {
+      id: '/contato'
+      path: '/contato'
+      fullPath: '/contato'
+      preLoaderRoute: typeof ContatoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hub-ia': {
+      id: '/hub-ia'
+      path: '/hub-ia'
+      fullPath: '/hub-ia'
+      preLoaderRoute: typeof HubIaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/numvapt': {
+      id: '/numvapt'
+      path: '/numvapt'
+      fullPath: '/numvapt'
+      preLoaderRoute: typeof NumvaptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/o-grupo': {
+      id: '/o-grupo'
+      path: '/o-grupo'
+      fullPath: '/o-grupo'
+      preLoaderRoute: typeof OGrupoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/solucoes': {
+      id: '/solucoes'
+      path: '/solucoes'
+      fullPath: '/solucoes'
+      preLoaderRoute: typeof SolucoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ContatoRoute: ContatoRoute,
+  HubIaRoute: HubIaRoute,
+  NumvaptRoute: NumvaptRoute,
+  OGrupoRoute: OGrupoRoute,
+  SolucoesRoute: SolucoesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

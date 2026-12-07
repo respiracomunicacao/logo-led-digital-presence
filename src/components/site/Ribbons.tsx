@@ -3,132 +3,326 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { sceneStore } from "@/lib/scene-store";
 
-const RIBBONS = 12;
-const SEG = 160;
+// One sculptural 3D camera & geometry state per Home chapter:
+// 0: Hero | 1: O Grupo | 2: Empresas | 3: Hub IA | 4: Soluções | 5: Contato
+type KeyState = {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  spread: number;
+  energy: number;
+  opacity: number;
+  rotY: number;
+  rotX: number;
+};
 
-// One visual state per Home chapter: hero, grupo, empresas, hub, soluções, contato.
-type K = { x: number; y: number; s: number; split: number; twist: number; op: number; rot: number };
-const KEYS: K[] = [
-  { x: 1.9, y: 0.1, s: 1.0, split: 0, twist: 1.0, op: 1, rot: 0 },
-  { x: 0.6, y: 0, s: 0.95, split: 1, twist: 0.6, op: 0.7, rot: 0.6 },
-  { x: 0, y: 0.4, s: 0.7, split: 0.7, twist: 1.6, op: 0.18, rot: 1.2 },
-  { x: -2.2, y: 0, s: 0.85, split: 0.35, twist: 2.2, op: 0.55, rot: 1.8 },
-  { x: 2.2, y: -0.1, s: 0.9, split: 0.5, twist: 1.2, op: 0.6, rot: 2.4 },
-  { x: 0, y: -0.2, s: 1.15, split: 0, twist: 0.8, op: 1, rot: 3.14 },
+const KEYS: KeyState[] = [
+  { x: 2.0, y: 0.1, z: 0.0, scale: 1.08, spread: 0.0, energy: 1.0, opacity: 0.95, rotY: 0.0, rotX: 0.2 },
+  { x: 1.2, y: -0.15, z: -0.6, scale: 0.92, spread: 1.0, energy: 0.75, opacity: 0.55, rotY: 0.8, rotX: 0.35 },
+  { x: 0.0, y: 0.2, z: -1.4, scale: 0.85, spread: 1.35, energy: 1.2, opacity: 0.25, rotY: 1.5, rotX: 0.15 },
+  { x: -1.9, y: 0.0, z: 0.2, scale: 1.02, spread: 0.35, energy: 1.85, opacity: 0.72, rotY: 2.3, rotX: 0.4 },
+  { x: 2.1, y: -0.1, z: -0.2, scale: 0.95, spread: 0.55, energy: 1.15, opacity: 0.65, rotY: 3.1, rotX: 0.25 },
+  { x: 0.0, y: -0.1, z: 0.5, scale: 1.22, spread: 0.05, energy: 0.9, opacity: 0.9, rotY: 4.1, rotX: 0.15 },
 ];
-const INNER: K = { x: 2.4, y: 0.3, s: 0.75, split: 0.2, twist: 1.3, op: 0.55, rot: 0 };
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
-function sample(c: number): K {
+const INNER: KeyState = {
+  x: 2.3,
+  y: 0.25,
+  z: -0.4,
+  scale: 0.84,
+  spread: 0.28,
+  energy: 0.95,
+  opacity: 0.55,
+  rotY: 0.5,
+  rotX: 0.2,
+};
+
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+function sampleChapter(c: number): KeyState {
   const i = Math.max(0, Math.min(KEYS.length - 1, Math.floor(c)));
   const j = Math.min(KEYS.length - 1, i + 1);
-  const t = smooth(Math.max(0, Math.min(1, c - i)));
-  const a = KEYS[i]!, b = KEYS[j]!;
-  const l = (k: keyof K) => a[k] + (b[k] - a[k]) * t;
-  return { x: l("x"), y: l("y"), s: l("s"), split: l("split"), twist: l("twist"), op: l("op"), rot: l("rot") };
+  const t = smoothstep(Math.max(0, Math.min(1, c - i)));
+  const a = KEYS[i]!;
+  const b = KEYS[j]!;
+  const lerp = (k: keyof KeyState) => a[k] + (b[k] - a[k]) * t;
+  return {
+    x: lerp("x"),
+    y: lerp("y"),
+    z: lerp("z"),
+    scale: lerp("scale"),
+    spread: lerp("spread"),
+    energy: lerp("energy"),
+    opacity: lerp("opacity"),
+    rotY: lerp("rotY"),
+    rotX: lerp("rotX"),
+  };
 }
 
-const GROUP_OFFSET = [
-  new THREE.Vector3(-1.6, 0.9, 0),
-  new THREE.Vector3(0, -0.9, 0.4),
-  new THREE.Vector3(1.6, 0.9, -0.4),
-];
-const COLORS = ["#0079A1", "#546278", "#C9CED6", "#0b3a4d", "#2aa6c0", "#1c2530"];
+const PARTICLE_COUNT = 1600;
 
-function Ribbon({ index, state }: { index: number; state: React.MutableRefObject<K> }) {
-  const mesh = useRef<THREE.Mesh>(null);
-  const geo = useMemo(() => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((SEG + 1) * 2 * 3), 3));
-    const idx: number[] = [];
-    for (let i = 0; i < SEG; i++) {
-      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      idx.push(a, b, c, b, d, c);
+/** GPU-driven constellation field representing G3MB's network of companies & Hub IA. */
+function NeuralConstellation({ state }: { state: React.MutableRefObject<KeyState> }) {
+  const pointsRef = useRef<THREE.Points>(null);
+
+  const { geometry, uniforms } = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(PARTICLE_COUNT * 3);
+    const seeds = new Float32Array(PARTICLE_COUNT * 3);
+    const sizes = new Float32Array(PARTICLE_COUNT);
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      // Distribute on a layered torus/sphere hybrid
+      const u = Math.random() * Math.PI * 2;
+      const v = Math.acos(2 * Math.random() - 1);
+      const radius = 1.35 + Math.pow(Math.random(), 0.7) * 2.15;
+      positions[i * 3] = radius * Math.sin(v) * Math.cos(u);
+      positions[i * 3 + 1] = radius * Math.sin(v) * Math.sin(u) * 0.82;
+      positions[i * 3 + 2] = radius * Math.cos(v);
+
+      seeds[i * 3] = Math.random() * Math.PI * 2;
+      seeds[i * 3 + 1] = 0.4 + Math.random() * 1.4;
+      seeds[i * 3 + 2] = Math.random();
+      sizes[i] = 1.4 + Math.random() * 3.2;
     }
-    g.setIndex(idx);
-    return g;
+
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 3));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+
+    const u = {
+      uTime: { value: 0 },
+      uSpread: { value: 0 },
+      uEnergy: { value: 1 },
+      uOpacity: { value: 0.9 },
+      uColorA: { value: new THREE.Color("#0079A1") },
+      uColorB: { value: new THREE.Color("#5BE0FA") },
+      uColorC: { value: new THREE.Color("#7E90A8") },
+    };
+
+    return { geometry: geo, uniforms: u };
   }, []);
-  const phase = (index / RIBBONS) * Math.PI * 2;
-  const group = index % 3;
-  const width = 0.16 + (index % 4) * 0.05;
 
   useFrame(({ clock }) => {
     const s = state.current;
-    const time = clock.elapsedTime * 0.25;
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    const off = GROUP_OFFSET[group]!;
-    const local = s.split; // 0 = joined knot, 1 = three separate structures
-    for (let i = 0; i <= SEG; i++) {
-      const t = i / SEG;
-      const ang = t * Math.PI * 2 * (1.1 + s.twist * 0.15) + phase * (1 - local * 0.6) + time;
-      const r = 1.5 * (1 - local * 0.45) + 0.35 * Math.sin(t * Math.PI * 3 + phase + time * 1.3);
-      const y = (t - 0.5) * 3.4 * (0.6 + local * 0.4) + Math.sin(ang * 0.5 + phase) * 0.3;
-      const x = Math.cos(ang) * r + off.x * local;
-      const z = Math.sin(ang) * r + off.z * local;
-      const yy = y + off.y * local * 0.6;
-      const w = width * Math.sin(t * Math.PI);
-      const tw = t * Math.PI * s.twist + phase;
-      pos.setXYZ(i * 2, x, yy + Math.cos(tw) * w, z + Math.sin(tw) * w);
-      pos.setXYZ(i * 2 + 1, x, yy - Math.cos(tw) * w, z - Math.sin(tw) * w);
+    const velBoost = Math.min(Math.abs(sceneStore.scrollVelocity) * 0.015, 0.9);
+    uniforms.uTime.value = clock.elapsedTime * (0.45 + velBoost * 0.35);
+    uniforms.uSpread.value = s.spread;
+    uniforms.uEnergy.value = s.energy;
+    uniforms.uOpacity.value = s.opacity;
+    if (pointsRef.current) {
+      pointsRef.current.rotation.y = clock.elapsedTime * 0.04;
     }
-    pos.needsUpdate = true;
-    geo.computeVertexNormals();
-    if (mesh.current) {
-      const m = mesh.current.material as THREE.MeshPhysicalMaterial;
-      m.opacity = s.op * (0.55 + (index % 3) * 0.15);
+  });
+
+  const vertexShader = /* glsl */ `
+    uniform float uTime;
+    uniform float uSpread;
+    uniform float uEnergy;
+    attribute vec3 aSeed;
+    attribute float aSize;
+    varying float vMix;
+    varying float vAlpha;
+
+    void main() {
+      vec3 pos = position;
+      float t = uTime * aSeed.y + aSeed.x;
+      // Orbital swirl + chapter spread
+      float angle = sin(t * 0.6) * 0.25 * uEnergy;
+      float cs = cos(angle);
+      float sn = sin(angle);
+      pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;
+      pos *= (1.0 + uSpread * 0.45);
+      pos.y += sin(t + pos.x * 1.3) * 0.16 * uEnergy;
+
+      vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+      gl_PointSize = aSize * (190.0 / max(-mvPosition.z, 1.0));
+      gl_Position = projectionMatrix * mvPosition;
+      vMix = aSeed.z;
+      vAlpha = smoothstep(10.0, 2.0, -mvPosition.z);
+    }
+  `;
+
+  const fragmentShader = /* glsl */ `
+    uniform vec3 uColorA;
+    uniform vec3 uColorB;
+    uniform vec3 uColorC;
+    uniform float uOpacity;
+    varying float vMix;
+    varying float vAlpha;
+
+    void main() {
+      float d = length(gl_PointCoord - vec2(0.5));
+      if (d > 0.5) discard;
+      float glow = pow(1.0 - d * 2.0, 2.2);
+      vec3 col = vMix < 0.45
+        ? mix(uColorA, uColorB, vMix / 0.45)
+        : mix(uColorB, uColorC, (vMix - 0.45) / 0.55);
+      gl_FragColor = vec4(col, glow * vAlpha * uOpacity * 0.85);
+    }
+  `;
+
+  return (
+    <points ref={pointsRef} geometry={geometry}>
+      <shaderMaterial
+        uniforms={uniforms}
+        vertexShader={vertexShader}
+        fragmentShader={fragmentShader}
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
+  );
+}
+
+const RING_CONFIGS = [
+  { radius: 1.55, tube: 0.042, color: "#0079A1", offset: [-1.15, 0.55, 0.2], tilt: [0.6, 0.2, 0.4] },
+  { radius: 1.92, tube: 0.028, color: "#38C6E8", offset: [1.15, -0.45, -0.25], tilt: [-0.5, 0.7, 0.2] },
+  { radius: 2.28, tube: 0.022, color: "#546278", offset: [-0.55, -0.85, 0.35], tilt: [1.1, -0.4, 0.8] },
+  { radius: 1.24, tube: 0.036, color: "#94A0B2", offset: [0.85, 0.75, -0.3], tilt: [0.3, -1.0, -0.5] },
+] as const;
+
+/** Four precision orbital rings + sculptural faceted core representing the 4 G3MB companies. */
+function OrbitalArchitecture({ state }: { state: React.MutableRefObject<KeyState> }) {
+  const ringRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const coreRef = useRef<THREE.Mesh>(null);
+  const wireRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    const s = state.current;
+
+    ringRefs.current.forEach((mesh, i) => {
+      if (!mesh) return;
+      const cfg = RING_CONFIGS[i]!;
+      const dir = i % 2 === 0 ? 1 : -1;
+      mesh.rotation.x = cfg.tilt[0] + t * (0.14 + i * 0.035) * dir * s.energy;
+      mesh.rotation.y = cfg.tilt[1] + t * (0.11 + i * 0.025) * s.energy;
+      mesh.rotation.z = cfg.tilt[2] + Math.sin(t * 0.3 + i) * 0.25;
+      mesh.position.set(
+        cfg.offset[0] * s.spread,
+        cfg.offset[1] * s.spread,
+        cfg.offset[2] * s.spread,
+      );
+      const mat = mesh.material as THREE.MeshPhysicalMaterial;
+      mat.opacity = s.opacity * (0.68 + (i % 2) * 0.22);
+    });
+
+    if (coreRef.current) {
+      coreRef.current.rotation.y = t * 0.22 * s.energy;
+      coreRef.current.rotation.x = Math.sin(t * 0.35) * 0.4;
+      const pulse = 1 + Math.sin(t * 1.4) * 0.04 * s.energy;
+      coreRef.current.scale.setScalar(pulse * (1 - s.spread * 0.22));
+      const mat = coreRef.current.material as THREE.MeshPhysicalMaterial;
+      mat.opacity = s.opacity * 0.82;
+    }
+
+    if (wireRef.current) {
+      wireRef.current.rotation.y = -t * 0.14 * s.energy;
+      wireRef.current.rotation.z = t * 0.09;
+      wireRef.current.scale.setScalar(1.32 + s.spread * 0.25);
+      const mat = wireRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = s.opacity * 0.22;
     }
   });
 
   return (
-    <mesh ref={mesh} geometry={geo}>
-      <meshPhysicalMaterial
-        color={COLORS[index % COLORS.length]}
-        metalness={0.55}
-        roughness={0.32}
-        clearcoat={0.8}
-        clearcoatRoughness={0.4}
-        sheen={1}
-        sheenColor="#7fd4e6"
-        side={THREE.DoubleSide}
-        transparent
-      />
-    </mesh>
+    <group>
+      {/* Sculptural Torus-Knot Core */}
+      <mesh ref={coreRef}>
+        <torusKnotGeometry args={[0.68, 0.18, 160, 28, 2, 3]} />
+        <meshPhysicalMaterial
+          color="#0079A1"
+          emissive="#042f42"
+          emissiveIntensity={0.75}
+          metalness={0.75}
+          roughness={0.18}
+          clearcoat={1}
+          clearcoatRoughness={0.12}
+          transparent
+        />
+      </mesh>
+
+      {/* Architectural Wireframe Geodesic Cage */}
+      <mesh ref={wireRef}>
+        <icosahedronGeometry args={[1.15, 1]} />
+        <meshBasicMaterial color="#38C6E8" wireframe transparent opacity={0.2} />
+      </mesh>
+
+      {/* Four Company Orbital Rings */}
+      {RING_CONFIGS.map((cfg, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            ringRefs.current[i] = el;
+          }}
+        >
+          <torusGeometry args={[cfg.radius, cfg.tube, 24, 140]} />
+          <meshPhysicalMaterial
+            color={cfg.color}
+            emissive={cfg.color}
+            emissiveIntensity={0.25}
+            metalness={0.85}
+            roughness={0.2}
+            clearcoat={1}
+            transparent
+          />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
 function Rig() {
   const group = useRef<THREE.Group>(null);
-  const state = useRef<K>({ ...KEYS[0]! });
-  const target = useRef<K>({ ...KEYS[0]! });
+  const state = useRef<KeyState>({ ...KEYS[0]! });
+  const target = useRef<KeyState>({ ...KEYS[0]! });
+
   useFrame((_, dt) => {
-    target.current = sceneStore.mode === "home" ? sample(sceneStore.chapter) : INNER;
-    const k = 1 - Math.pow(0.002, dt);
-    const s = state.current, t = target.current;
-    (Object.keys(s) as (keyof K)[]).forEach((key) => (s[key] += (t[key] - s[key]) * k));
+    target.current = sceneStore.mode === "home" ? sampleChapter(sceneStore.chapter) : INNER;
+    const k = 1 - Math.pow(0.0025, Math.min(dt, 0.05));
+    const s = state.current;
+    const t = target.current;
+    (Object.keys(s) as (keyof KeyState)[]).forEach((key) => {
+      s[key] += (t[key] - s[key]) * k;
+    });
+
     const g = group.current;
     if (!g) return;
     const narrow = typeof window !== "undefined" && window.innerWidth < 768;
-    g.position.set(narrow ? s.x * 0.25 : s.x, (narrow ? s.y + 0.6 : s.y) + sceneStore.mouseY * -0.15, 0);
-    g.scale.setScalar(s.s * (narrow ? 0.75 : 1));
-    g.rotation.y += ((s.rot + sceneStore.mouseX * 0.35) - g.rotation.y) * k;
-    g.rotation.x += ((sceneStore.mouseY * 0.25 + 0.25) - g.rotation.x) * k;
+    const velTilt = Math.max(-0.22, Math.min(0.22, sceneStore.scrollVelocity * 0.003));
+
+    g.position.set(
+      narrow ? s.x * 0.2 : s.x,
+      (narrow ? s.y + 0.45 : s.y) + sceneStore.mouseY * -0.18,
+      s.z,
+    );
+    g.scale.setScalar(s.scale * (narrow ? 0.68 : 1));
+    g.rotation.y += (s.rotY + sceneStore.mouseX * 0.38 - g.rotation.y) * k;
+    g.rotation.x += (s.rotX + sceneStore.mouseY * 0.22 + velTilt - g.rotation.x) * k;
   });
+
   return (
     <group ref={group}>
-      {Array.from({ length: RIBBONS }, (_, i) => (
-        <Ribbon key={i} index={i} state={state} />
-      ))}
+      <OrbitalArchitecture state={state} />
+      <NeuralConstellation state={state} />
     </group>
   );
 }
 
 export default function Ribbons() {
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ position: [0, 0, 6.5], fov: 40 }} gl={{ antialias: true, alpha: true }}>
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[4, 5, 6]} intensity={2.2} color="#e8f6fb" />
-      <directionalLight position={[-5, -2, 2]} intensity={1.2} color="#0079A1" />
-      <pointLight position={[0, 0, 3]} intensity={6} color="#5cc6dd" distance={8} />
+    <Canvas
+      dpr={[1, 1.75]}
+      camera={{ position: [0, 0, 6.8], fov: 40 }}
+      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+    >
+      <ambientLight intensity={0.4} />
+      <directionalLight position={[5, 6, 7]} intensity={2.6} color="#e8f9ff" />
+      <directionalLight position={[-6, -3, 3]} intensity={1.5} color="#0079A1" />
+      <pointLight position={[0, 1.5, 4]} intensity={9} color="#38C6E8" distance={10} />
       <Rig />
     </Canvas>
   );

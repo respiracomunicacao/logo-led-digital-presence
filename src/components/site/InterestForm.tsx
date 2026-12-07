@@ -1,13 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { cn } from "@/lib/utils";
 
-type Props = { subjects?: string[]; theme?: "light" | "dark" };
+type Props = { subjects?: string[] };
 
-/**
- * Form with client validation. No delivery channel is configured yet,
- * so a valid submit reports that honestly instead of faking success.
- */
-export function InterestForm({ subjects, theme = "dark" }: Props) {
+export function InterestForm({ subjects }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "pending">("idle");
 
@@ -26,43 +22,90 @@ export function InterestForm({ subjects, theme = "dark" }: Props) {
     if (Object.keys(next).length === 0) setStatus("pending");
   };
 
-  const field = cn("w-full border-b bg-transparent py-4 text-lg outline-hidden transition-colors focus:border-glow", theme === "light" ? "border-abyss/25" : "border-paper/25");
-  const Err = ({ k }: { k: string }) => (errors[k] ? <p id={`${k}-err`} className="mt-2 text-sm text-destructive">{errors[k]}</p> : null);
+  const field =
+    "mt-2 w-full rounded-[14px] border border-white/[0.12] bg-[#080d12] px-4 py-3 text-[15px] text-[#f2f5f7] placeholder:text-[#94a0ad]/60 outline-hidden transition-colors focus:border-[#2bb3d6]";
+  const Err = ({ k }: { k: string }) =>
+    errors[k] ? (
+      <p id={`${k}-err`} className="mt-1.5 text-xs text-red-400">
+        {errors[k]}
+      </p>
+    ) : null;
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-8 md:grid-cols-2">
-      <label className="block">
-        <span className="eyebrow opacity-70">Nome</span>
-        <input name="name" autoComplete="name" className={field} aria-invalid={!!errors["name"]} aria-describedby="name-err" />
-        <Err k="name" />
-      </label>
-      <label className="block">
-        <span className="eyebrow opacity-70">E-mail</span>
-        <input name="email" type="email" autoComplete="email" className={field} aria-invalid={!!errors["email"]} aria-describedby="email-err" />
-        <Err k="email" />
-      </label>
-      {subjects && (
-        <label className="block md:col-span-2">
-          <span className="eyebrow opacity-70">Assunto</span>
-          <select name="subject" defaultValue="" className={cn(field, "appearance-none")} aria-invalid={!!errors["subject"]} aria-describedby="subject-err">
-            <option value="" disabled className="text-abyss">Selecione</option>
-            {subjects.map((s) => <option key={s} className="text-abyss">{s}</option>)}
-          </select>
-          <Err k="subject" />
+    <form onSubmit={submit} noValidate className="surface-card p-8 md:p-10">
+      <div className="grid gap-6 md:grid-cols-2">
+        <label className="block">
+          <span className="text-[13px] font-medium text-[#f2f5f7]/80">Nome</span>
+          <input
+            name="name"
+            autoComplete="name"
+            placeholder="Seu nome completo"
+            className={field}
+            aria-invalid={!!errors["name"]}
+            aria-describedby="name-err"
+          />
+          <Err k="name" />
         </label>
-      )}
-      <label className="block md:col-span-2">
-        <span className="eyebrow opacity-70">Mensagem</span>
-        <textarea name="message" rows={4} className={cn(field, "resize-none")} aria-invalid={!!errors["message"]} aria-describedby="message-err" />
-        <Err k="message" />
-      </label>
-      <div className="flex flex-wrap items-center gap-6 md:col-span-2">
-        <button type="submit" className="rounded-full border border-current px-8 py-4 text-sm font-medium transition-colors hover:border-brand hover:bg-brand hover:text-primary-foreground">
-          Enviar mensagem →
-        </button>
-        <p role="status" className="text-sm opacity-80">
-          {status === "pending" && "Dados válidos — o canal de envio deste formulário ainda está pendente de configuração, então a mensagem não foi enviada."}
-        </p>
+
+        <label className="block">
+          <span className="text-[13px] font-medium text-[#f2f5f7]/80">E-mail</span>
+          <input
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="voce@empresa.com.br"
+            className={field}
+            aria-invalid={!!errors["email"]}
+            aria-describedby="email-err"
+          />
+          <Err k="email" />
+        </label>
+
+        {subjects && (
+          <label className="block md:col-span-2">
+            <span className="text-[13px] font-medium text-[#f2f5f7]/80">Assunto</span>
+            <select
+              name="subject"
+              defaultValue=""
+              className={cn(field, "appearance-none")}
+              aria-invalid={!!errors["subject"]}
+              aria-describedby="subject-err"
+            >
+              <option value="" disabled className="bg-[#080d12] text-[#f2f5f7]">
+                Selecione o tema da conversa
+              </option>
+              {subjects.map((s) => (
+                <option key={s} value={s} className="bg-[#080d12] text-[#f2f5f7]">
+                  {s}
+                </option>
+              ))}
+            </select>
+            <Err k="subject" />
+          </label>
+        )}
+
+        <label className="block md:col-span-2">
+          <span className="text-[13px] font-medium text-[#f2f5f7]/80">Mensagem</span>
+          <textarea
+            name="message"
+            rows={4}
+            placeholder="Conte brevemente sobre o seu projeto, ideia ou interesse..."
+            className={cn(field, "resize-none")}
+            aria-invalid={!!errors["message"]}
+            aria-describedby="message-err"
+          />
+          <Err k="message" />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-5 pt-2 md:col-span-2">
+          <button type="submit" className="btn-primary px-7">
+            Enviar mensagem
+          </button>
+          <p role="status" className="text-sm text-[#94a0ad]">
+            {status === "pending" &&
+              "Dados validados — o canal de envio deste formulário será conectado na publicação."}
+          </p>
+        </div>
       </div>
     </form>
   );

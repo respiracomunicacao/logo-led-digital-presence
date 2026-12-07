@@ -1,6 +1,8 @@
-/** Shared, mutable state between scroll timelines and the WebGL scene (no re-renders). */
+/** Shared, mutable state between scroll timelines and the WebGL scene (zero React re-renders). */
 export const sceneStore = {
   chapter: 0,
+  scrollProgress: 0,
+  scrollVelocity: 0,
   mouseX: 0,
   mouseY: 0,
   mode: "home" as "home" | "inner",
