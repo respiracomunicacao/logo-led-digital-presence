@@ -86,33 +86,36 @@ function StudioEnv() {
  */
 function useKeyboardTexture() {
   return useMemo(() => {
+    const logicalW = 2048;
+    const logicalH = 860;
     const canvas = document.createElement("canvas");
-    canvas.width = 2048;
-    canvas.height = 860;
+    canvas.width = 1024;
+    canvas.height = 430;
     const ctx = canvas.getContext("2d")!;
+    ctx.scale(0.5, 0.5);
 
     // Deep recessed anodized keyboard deck
     ctx.fillStyle = "#06090c";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, logicalW, logicalH);
 
     // Soft teal screen-light reflection pool on the center of the keyboard deck
     const bounce = ctx.createRadialGradient(
-      canvas.width * 0.5,
-      canvas.height * 0.28,
+      logicalW * 0.5,
+      logicalH * 0.28,
       40,
-      canvas.width * 0.5,
-      canvas.height * 0.35,
-      canvas.width * 0.48,
+      logicalW * 0.5,
+      logicalH * 0.35,
+      logicalW * 0.48,
     );
     bounce.addColorStop(0, "rgba(43, 179, 214, 0.24)");
     bounce.addColorStop(0.5, "rgba(0, 121, 161, 0.09)");
     bounce.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = bounce;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, logicalW, logicalH);
 
     const padX = 56;
     const padY = 44;
-    const totalW = canvas.width - padX * 2;
+    const totalW = logicalW - padX * 2;
     const gap = 14;
 
     const rows: { h: number; keys: { label: string; w: number; align?: "left" | "right" | "center" }[] }[] = [
@@ -236,7 +239,7 @@ function useKeyboardTexture() {
         const kw = k.w * unitW;
         // Distance from center for realistic screen-bounce sheen on center keys
         const cx = curX + kw / 2;
-        const dist = Math.abs(cx - canvas.width / 2) / (canvas.width * 0.5);
+        const dist = Math.abs(cx - logicalW / 2) / (logicalW * 0.5);
         const sheen = Math.max(0, 1 - dist * 1.25) * (rIdx < 4 ? 1 : 0.45);
 
         // Keycap body
@@ -489,15 +492,17 @@ function useG3mbScreenRenderer() {
 
     bg.restore();
 
-    // Live output canvas
+    // Live output canvas scaled to 1280×800 (2.56× fewer pixels uploaded per frame, still Retina-crisp)
+    const outScale = 0.625;
     const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = Math.round(w * outScale);
+    canvas.height = Math.round(h * outScale);
     const ctx = canvas.getContext("2d")!;
+    ctx.scale(outScale, outScale);
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 16;
+    texture.anisotropy = 8;
 
     const brands = [
       {
@@ -955,11 +960,11 @@ function MacBookProModel({
       screenMatRef.current.emissiveIntensity += (glow - screenMatRef.current.emissiveIntensity) * k;
     }
 
-    // Drive brand entrance & fusion animation smoothly inside the laptop screen
+    // Drive brand entrance & fusion animation smoothly inside the laptop screen (~24fps)
     if (open > 0.28) {
       animClockRef.current += safeDt;
       frameAccumRef.current += safeDt;
-      if (frameAccumRef.current >= 1 / 30) {
+      if (frameAccumRef.current >= 1 / 24) {
         frameAccumRef.current = 0;
         renderScreenFrame(animClockRef.current);
       }
@@ -1029,21 +1034,28 @@ function MacBookProModel({
   );
 }
 
-/** Top-down Velvety Aurora + Shooting White-Tipped Light Streaks Canvas. */
-function AuroraStreakCanvas({ progressRef }: { progressRef: React.MutableRefObject<number> }) {
+/** Top-down Velvety Aurora + Shooting White-Tipped Light Streaks Canvas (pauses when off-screen). */
+function AuroraStreakCanvas({
+  progressRef,
+  active,
+}: {
+  progressRef: React.MutableRefObject<number>;
+  active: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    if (!active) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const streaks = Array.from({ length: 34 }, (_, i) => ({
-      angle: (i / 34) * Math.PI * 2 + (i % 4) * 0.09,
+    const streaks = Array.from({ length: 24 }, (_, i) => ({
+      angle: (i / 24) * Math.PI * 2 + (i % 4) * 0.09,
       speed: 0.35 + (i % 5) * 0.18,
-      len: 42 + (i % 4) * 38,
-      width: 1.0 + (i % 2) * 0.7,
+      len: 42 + (i % 4) * 36,
+      width: 1.0 + (i % 2) * 0.65,
       offset: (i * 0.23) % 1,
     }));
 
@@ -1053,79 +1065,162 @@ function AuroraStreakCanvas({ progressRef }: { progressRef: React.MutableRefObje
     const render = (now: number) => {
       const t = (now - start) * 0.001;
       const p = progressRef.current;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
 
-      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
+      if (w > 0 && h > 0) {
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        ctx.fillStyle = "#020608";
+        ctx.fillRect(0, 0, w, h);
+
+        const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.88);
+        topGrad.addColorStop(0, "rgba(12, 92, 122, 0.85)");
+        topGrad.addColorStop(0.28, "rgba(7, 56, 76, 0.62)");
+        topGrad.addColorStop(0.6, "rgba(3, 22, 32, 0.35)");
+        topGrad.addColorStop(1, "rgba(2, 6, 8, 0)");
+        ctx.fillStyle = topGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = w * 0.5 + Math.sin(t * 0.28) * w * 0.05;
+        const cy = h * 0.16 + Math.cos(t * 0.22) * h * 0.04;
+        const cloud = ctx.createRadialGradient(cx, cy, 30, cx, cy, Math.max(w, h) * 0.58);
+        cloud.addColorStop(0, `rgba(43, 179, 214, ${0.28 + p * 0.12})`);
+        cloud.addColorStop(0.45, "rgba(0, 121, 161, 0.18)");
+        cloud.addColorStop(1, "rgba(2, 6, 8, 0)");
+        ctx.fillStyle = cloud;
+        ctx.fillRect(0, 0, w, h);
+
+        const streakOpacity = 0.22 + Math.sin(p * Math.PI) * 0.42;
+        streaks.forEach((s) => {
+          const travel = (s.offset + t * 0.06 * s.speed + p * 0.75) % 1;
+          const r0 = 150 + travel * Math.max(w, h) * 0.55;
+          const r1 = r0 + s.len * (0.65 + travel * 0.85);
+          const x0 = w * 0.5 + Math.cos(s.angle) * r0;
+          const y0 = h * 0.54 + Math.sin(s.angle) * r0 * 0.74;
+          const x1 = w * 0.5 + Math.cos(s.angle) * r1;
+          const y1 = h * 0.54 + Math.sin(s.angle) * r1 * 0.74;
+
+          const g = ctx.createLinearGradient(x0, y0, x1, y1);
+          g.addColorStop(0, "rgba(125, 216, 240, 0)");
+          g.addColorStop(0.75, `rgba(195, 242, 255, ${streakOpacity * (1 - travel)})`);
+          g.addColorStop(1, `rgba(255, 255, 255, ${streakOpacity * 1.15 * (1 - travel)})`);
+          ctx.strokeStyle = g;
+          ctx.lineWidth = s.width;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        });
+
+        ctx.restore();
       }
-
-      ctx.save();
-      ctx.scale(dpr, dpr);
-
-      ctx.fillStyle = "#020608";
-      ctx.fillRect(0, 0, w, h);
-
-      const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.88);
-      topGrad.addColorStop(0, "rgba(12, 92, 122, 0.85)");
-      topGrad.addColorStop(0.28, "rgba(7, 56, 76, 0.62)");
-      topGrad.addColorStop(0.6, "rgba(3, 22, 32, 0.35)");
-      topGrad.addColorStop(1, "rgba(2, 6, 8, 0)");
-      ctx.fillStyle = topGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      const cx = w * 0.5 + Math.sin(t * 0.28) * w * 0.05;
-      const cy = h * 0.16 + Math.cos(t * 0.22) * h * 0.04;
-      const cloud = ctx.createRadialGradient(cx, cy, 30, cx, cy, Math.max(w, h) * 0.58);
-      cloud.addColorStop(0, `rgba(43, 179, 214, ${0.28 + p * 0.12})`);
-      cloud.addColorStop(0.45, "rgba(0, 121, 161, 0.18)");
-      cloud.addColorStop(1, "rgba(2, 6, 8, 0)");
-      ctx.fillStyle = cloud;
-      ctx.fillRect(0, 0, w, h);
-
-      const streakOpacity = 0.22 + Math.sin(p * Math.PI) * 0.45;
-      streaks.forEach((s) => {
-        const travel = (s.offset + t * 0.06 * s.speed + p * 0.75) % 1;
-        const r0 = 150 + travel * Math.max(w, h) * 0.55;
-        const r1 = r0 + s.len * (0.65 + travel * 0.85);
-        const x0 = w * 0.5 + Math.cos(s.angle) * r0;
-        const y0 = h * 0.54 + Math.sin(s.angle) * r0 * 0.74;
-        const x1 = w * 0.5 + Math.cos(s.angle) * r1;
-        const y1 = h * 0.54 + Math.sin(s.angle) * r1 * 0.74;
-
-        const g = ctx.createLinearGradient(x0, y0, x1, y1);
-        g.addColorStop(0, "rgba(125, 216, 240, 0)");
-        g.addColorStop(0.75, `rgba(195, 242, 255, ${streakOpacity * (1 - travel)})`);
-        g.addColorStop(1, `rgba(255, 255, 255, ${streakOpacity * 1.15 * (1 - travel)})`);
-        ctx.strokeStyle = g;
-        ctx.lineWidth = s.width;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-      });
-
-      ctx.restore();
       rafId = requestAnimationFrame(render);
     };
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [progressRef]);
+  }, [progressRef, active]);
 
   return (
-    <>
-      <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
-      <svg aria-hidden className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]">
-        <filter id="stage-grain">
-          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#stage-grain)" />
-      </svg>
-    </>
+    <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+  );
+}
+
+/** Lightweight, zero-WebGL Brand Fusion Preview for mobile viewports (silky 60fps CSS transitions). */
+function MobileBrandFusionCard() {
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setStep((s) => ((s + 1) % 3) as 0 | 1 | 2);
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const brands = [
+    { name: "Respira", area: "Branding", logo: "/brand/respira-logo-white.png", cls: "h-6 max-w-[104px]" },
+    { name: "Muran", area: "Performance", logo: "/brand/muran-logo.svg", cls: "h-5 max-w-[104px]" },
+    { name: "Home Produtora", area: "Audiovisual", logo: "/brand/home-produtora-logo.svg", cls: "h-8 max-w-[96px]" },
+    { name: "Tecnologia", area: "Sistemas & IA", logo: null, cls: "" },
+  ];
+
+  return (
+    <div className="mx-auto mt-10 w-full max-w-[440px] rounded-[24px] border border-white/[0.12] bg-[#070d12]/95 p-4 shadow-[0_24px_70px_-20px_rgba(0,121,161,0.45)]">
+      <div className="flex items-center justify-between border-b border-white/[0.08] pb-3 text-[11px] text-[#94a0ad]">
+        <span className="font-medium text-[#f2f5f7]">G3MB · Ecossistema Integrado</span>
+        <span>0{step + 1} / 03</span>
+      </div>
+
+      <div className="relative flex min-h-[210px] items-center justify-center overflow-hidden py-5">
+        <div
+          className={`grid w-full grid-cols-2 gap-3 transition-all duration-700 ${
+            step === 2 ? "pointer-events-none scale-75 opacity-0" : step === 1 ? "scale-90 opacity-85" : "scale-100 opacity-100"
+          }`}
+        >
+          {brands.map((b) => (
+            <div
+              key={b.name}
+              className={`flex flex-col items-center justify-center rounded-2xl border p-3.5 text-center transition-colors duration-500 ${
+                step === 1
+                  ? "border-[#2bb3d6]/55 bg-[#0c1a24] shadow-[0_0_24px_-8px_rgba(43,179,214,0.6)]"
+                  : "border-white/[0.1] bg-[#0b1218]"
+              }`}
+            >
+              <div className="flex h-9 items-center justify-center">
+                {b.logo ? (
+                  <img src={b.logo} alt={b.name} className={`w-auto object-contain ${b.cls}`} />
+                ) : (
+                  <span className="text-[14px] font-semibold text-[#f2f5f7]">
+                    <span className="mr-1 text-[#2bb3d6]">&lt;/&gt;</span>Tecnologia
+                  </span>
+                )}
+              </div>
+              <span className="mt-1.5 text-[11px] text-[#94a0ad]">{b.area}</span>
+            </div>
+          ))}
+        </div>
+
+        <div
+          className={`absolute inset-0 flex flex-col items-center justify-center px-4 text-center transition-all duration-700 ${
+            step === 2 ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"
+          }`}
+        >
+          <div className="flex size-24 items-center justify-center rounded-[24px] border border-[#2bb3d6]/50 bg-[radial-gradient(circle,rgba(43,179,214,0.28),#071219_75%)] px-3 shadow-[0_0_55px_-12px_rgba(43,179,214,0.75)]">
+            <img src={BRAND.logoWhite} alt="Grupo G3MB" className="h-9 w-auto object-contain" />
+          </div>
+          <p className="mt-4 text-[13px] font-medium text-[#84daf2]">
+            O potencial de cada um. A força de todos.
+          </p>
+          <p className="mt-1 text-[11px] text-[#94a0ad]">
+            Respira · Muran · Home Produtora · Tecnologia
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-center gap-4 border-t border-white/[0.07] pt-3 text-[11px]">
+        {["01 Empresas", "02 Integração", "03 Grupo G3MB"].map((label, idx) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => setStep(idx as 0 | 1 | 2)}
+            className={`transition-colors ${
+              step === idx ? "font-medium text-[#84daf2]" : "text-[#94a0ad]/55"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1135,24 +1230,87 @@ interface LaptopStage3DProps {
 
 export function LaptopStage3D({ mode }: LaptopStage3DProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const wordmarkRef = useRef<HTMLDivElement>(null);
+  const heroCopyRef = useRef<HTMLDivElement>(null);
+  const scrollHintRef = useRef<HTMLDivElement>(null);
+  const openActionRef = useRef<HTMLDivElement>(null);
+
   const openRef = useRef(mode === "hero" ? 0.03 : 1);
   const progressRef = useRef(0);
   const pointerRef = useRef({ x: 0, y: 0 });
-  const [progress, setProgress] = useState(0);
+
   const [canGL, setCanGL] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [isVisible, setIsVisible] = useState(mode === "hero");
 
   useEffect(() => {
-    setCanGL(supportsWebGL() && !prefersReducedMotion());
+    const checkViewport = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      setCanGL(!mobile && supportsWebGL() && !prefersReducedMotion());
+    };
+    checkViewport();
+    window.addEventListener("resize", checkViewport, { passive: true });
+    return () => window.removeEventListener("resize", checkViewport);
+  }, []);
+
+  // Pause WebGL + Aurora canvas completely whenever this section is outside the viewport
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el || isMobile) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        setIsVisible(entries[0]?.isIntersecting ?? false);
+      },
+      { rootMargin: "220px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (isMobile) return;
     gsap.registerPlugin(ScrollTrigger);
     const el = trackRef.current;
     if (!el) return;
 
+    const applyDOM = (p: number) => {
+      const heroCopyOpacity =
+        mode === "hero" ? Math.max(0, 1 - p * 3.1) : Math.max(0, (p - 0.42) / 0.45);
+      const heroCopyY = mode === "hero" ? -p * 42 : (1 - Math.min(1, p / 0.85)) * 28;
+      const wordmarkOpacity =
+        mode === "hero"
+          ? Math.max(0, Math.min(1, (p - 0.18) / 0.36))
+          : Math.max(0, 1 - p * 2.1);
+      const scrollHintOpacity = Math.max(0, 1 - p * 8);
+      const openActionOpacity = mode === "hero" ? Math.max(0, (p - 0.74) / 0.22) : 0;
+
+      if (wordmarkRef.current) {
+        wordmarkRef.current.style.opacity = String(wordmarkOpacity);
+        wordmarkRef.current.style.transform = `translate3d(0, ${(1 - wordmarkOpacity) * 26}px, 0)`;
+      }
+      if (heroCopyRef.current) {
+        heroCopyRef.current.style.opacity = String(heroCopyOpacity);
+        heroCopyRef.current.style.transform = `translate3d(0, ${heroCopyY}px, 0)`;
+        heroCopyRef.current.style.pointerEvents = heroCopyOpacity > 0.25 ? "auto" : "none";
+      }
+      if (scrollHintRef.current) {
+        scrollHintRef.current.style.opacity = String(scrollHintOpacity);
+      }
+      if (openActionRef.current) {
+        openActionRef.current.style.opacity = String(openActionOpacity);
+        openActionRef.current.style.pointerEvents = openActionOpacity > 0.3 ? "auto" : "none";
+      }
+    };
+
     if (prefersReducedMotion()) {
       openRef.current = mode === "hero" ? 1 : 0.12;
       progressRef.current = 1;
-      setProgress(1);
+      applyDOM(1);
       return;
     }
+
+    applyDOM(0);
 
     const st = ScrollTrigger.create({
       trigger: el,
@@ -1162,32 +1320,72 @@ export function LaptopStage3D({ mode }: LaptopStage3DProps) {
       onUpdate: (self) => {
         const p = self.progress;
         progressRef.current = p;
-        setProgress(p);
         if (mode === "hero") {
           openRef.current = Math.max(0.025, Math.min(1, (p - 0.04) / 0.74));
         } else {
           openRef.current = Math.max(0.025, Math.min(1, 1 - p / 0.82));
         }
+        applyDOM(p);
       },
     });
 
     return () => st.kill();
-  }, [mode]);
+  }, [mode, isMobile]);
 
-  const heroCopyOpacity =
-    mode === "hero" ? Math.max(0, 1 - progress * 3.1) : Math.max(0, (progress - 0.42) / 0.45);
-  const heroCopyY = mode === "hero" ? -progress * 42 : (1 - Math.min(1, progress / 0.85)) * 28;
-  const wordmarkOpacity =
-    mode === "hero"
-      ? Math.max(0, Math.min(1, (progress - 0.18) / 0.36))
-      : Math.max(0, 1 - progress * 2.1);
-  const scrollHintOpacity = Math.max(0, 1 - progress * 8);
-  const openActionOpacity = mode === "hero" ? Math.max(0, (progress - 0.74) / 0.22) : 0;
+  // Fast, fluid, zero-WebGL mobile stage (no 225svh sticky trap, no GPU stutter)
+  if (isMobile) {
+    return (
+      <section
+        ref={trackRef}
+        className="relative overflow-hidden bg-[radial-gradient(ellipse_90%_55%_at_50%_0%,rgba(12,92,122,0.55),#020608_72%)] px-5 pb-20 pt-28 text-center"
+      >
+        <div className="mx-auto max-w-[540px]">
+          {mode === "hero" ? (
+            <>
+              <h1 className="hero-display stage-gradient-text mx-auto max-w-[16ch]">
+                O potencial de cada um. A força de todos.
+              </h1>
+              <p className="mx-auto mt-5 max-w-md text-[15px] leading-relaxed text-[#f2f5f7]/75">
+                {BRAND.description}
+              </p>
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                <Cta to="/o-grupo" variant="solid">
+                  Conheça o G3MB
+                </Cta>
+                <Cta to="/hub-ia" variant="glass">
+                  Explorar Hub IA
+                </Cta>
+              </div>
+              <MobileBrandFusionCard />
+            </>
+          ) : (
+            <>
+              <h2 className="hero-display stage-gradient-text mx-auto max-w-[16ch]">
+                Novas oportunidades começam com boas conexões.
+              </h2>
+              <p className="mx-auto mt-5 max-w-md text-[15px] leading-relaxed text-[#f2f5f7]/75">
+                Seja para desenvolver um projeto, encontrar soluções para o seu negócio ou
+                compartilhar conhecimento, queremos conhecer suas ideias.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <Cta to="/contato" variant="solid">
+                  Conecte-se com o G3MB
+                </Cta>
+                <Cta to="/o-grupo" variant="glass">
+                  Conhecer o Grupo
+                </Cta>
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
       ref={trackRef}
-      className={mode === "hero" ? "relative h-[225svh] bg-[#020608]" : "relative -mt-10 h-[195svh] bg-[#020608]"}
+      className={mode === "hero" ? "relative h-[220svh] bg-[#020608]" : "relative -mt-10 h-[185svh] bg-[#020608]"}
     >
       <div
         onPointerMove={(e) => {
@@ -1201,15 +1399,16 @@ export function LaptopStage3D({ mode }: LaptopStage3DProps) {
         }}
         className="sticky top-0 flex h-svh min-h-[600px] w-full flex-col items-center justify-center overflow-hidden"
       >
-        <AuroraStreakCanvas progressRef={progressRef} />
+        <AuroraStreakCanvas progressRef={progressRef} active={isVisible} />
 
         {/* Giant G3MB Wordmark tucked right behind the top edge of the open laptop lid */}
         <div
+          ref={wordmarkRef}
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-[14%] z-[1] select-none text-center"
+          className="pointer-events-none absolute inset-x-0 top-[14%] z-[1] select-none text-center will-change-transform"
           style={{
-            opacity: wordmarkOpacity,
-            transform: `translate3d(0, ${(1 - wordmarkOpacity) * 26}px, 0)`,
+            opacity: mode === "hero" ? 0 : 1,
+            transform: mode === "hero" ? "translate3d(0, 26px, 0)" : "translate3d(0, 0, 0)",
           }}
         >
           <span className="block bg-gradient-to-b from-[#3cc8eb]/90 via-[#0c7a9f]/70 to-[#042433]/25 bg-clip-text text-[clamp(6.2rem,17vw,15.5rem)] font-medium leading-[0.88] tracking-[-0.055em] text-transparent">
@@ -1217,12 +1416,13 @@ export function LaptopStage3D({ mode }: LaptopStage3DProps) {
           </span>
         </div>
 
-        {/* Three.js MacBook Pro 3D Stage */}
+        {/* Three.js MacBook Pro 3D Stage (pauses completely when scrolled off-screen) */}
         <div className="pointer-events-none absolute inset-0 z-[2]">
           {canGL ? (
             <Suspense fallback={null}>
               <Canvas
-                dpr={[1, 1.75]}
+                frameloop={isVisible ? "always" : "never"}
+                dpr={[1, 1.5]}
                 camera={{ position: [0, 0.42, 9.6], fov: 26 }}
                 gl={{
                   antialias: true,
@@ -1248,11 +1448,12 @@ export function LaptopStage3D({ mode }: LaptopStage3DProps) {
 
         {/* Hero / Closing Copy Overlay */}
         <div
-          className="relative z-[3] mx-auto max-w-[920px] px-6 text-center"
+          ref={heroCopyRef}
+          className="relative z-[3] mx-auto max-w-[920px] px-6 text-center will-change-transform"
           style={{
-            opacity: heroCopyOpacity,
-            transform: `translate3d(0, ${heroCopyY}px, 0)`,
-            pointerEvents: heroCopyOpacity > 0.25 ? "auto" : "none",
+            opacity: mode === "hero" ? 1 : 0,
+            transform: mode === "hero" ? "translate3d(0, 0, 0)" : "translate3d(0, 28px, 0)",
+            pointerEvents: mode === "hero" ? "auto" : "none",
           }}
         >
           {mode === "hero" ? (
@@ -1272,8 +1473,8 @@ export function LaptopStage3D({ mode }: LaptopStage3DProps) {
                 </Cta>
               </div>
               <div
+                ref={scrollHintRef}
                 aria-hidden
-                style={{ opacity: scrollHintOpacity }}
                 className="mt-10 inline-flex items-center gap-2 text-[13px] font-medium text-[#94a0ad]"
               >
                 <span>Role para abrir</span>
@@ -1309,10 +1510,11 @@ export function LaptopStage3D({ mode }: LaptopStage3DProps) {
 
         {mode === "hero" && (
           <div
+            ref={openActionRef}
             className="absolute bottom-14 z-[4]"
             style={{
-              opacity: openActionOpacity,
-              pointerEvents: openActionOpacity > 0.3 ? "auto" : "none",
+              opacity: 0,
+              pointerEvents: "none",
             }}
           >
             <a href="#ecossistema" className="btn-ghost h-11 px-6 text-[14px]">

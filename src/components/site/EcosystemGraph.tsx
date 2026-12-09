@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BrainCircuit, Code2, Film, Layers, Megaphone, TrendingUp, Users } from "lucide-react";
 import { BRAND, EXTERNAL } from "@/lib/site";
 import { Cta } from "./Text";
@@ -5,6 +6,7 @@ import { Cta } from "./Text";
 interface NodeSpec {
   id: string;
   label: string;
+  subtitle?: string;
   x: number;
   y: number;
   logo?: string;
@@ -13,18 +15,21 @@ interface NodeSpec {
   icon?: typeof Code2;
   href?: string;
   highlight?: boolean;
+  isBrand?: boolean;
 }
 
 const NODES: NodeSpec[] = [
   {
     id: "respira",
     label: "Respira",
+    subtitle: "Marketing e comunicação",
     x: 205,
     y: 66,
     logo: "/brand/respira-logo-white.png",
     logoClass: "h-6 max-w-[54px]",
     href: "https://respiracomunicacao.com.br/",
     highlight: true,
+    isBrand: true,
   },
   {
     id: "branding",
@@ -36,11 +41,14 @@ const NODES: NodeSpec[] = [
   {
     id: "muran",
     label: "Muran",
+    subtitle: "Performance digital",
     x: 72,
     y: 200,
     logo: "/brand/muran-logo-white.svg",
     logoClass: "h-4 max-w-[56px]",
     href: "https://muranmarketing.com.br/",
+    highlight: true,
+    isBrand: true,
   },
   {
     id: "performance",
@@ -53,12 +61,14 @@ const NODES: NodeSpec[] = [
   {
     id: "home-produtora",
     label: "Home Produtora",
+    subtitle: "Produção audiovisual",
     x: 205,
     y: 334,
     logo: "/brand/home-produtora-logo.svg",
     logoClass: "h-9 max-w-[54px]",
     href: "https://vivid-story-collective.lovable.app/",
     highlight: true,
+    isBrand: true,
   },
   {
     id: "audiovisual",
@@ -70,9 +80,12 @@ const NODES: NodeSpec[] = [
   {
     id: "tecnologia",
     label: "Tecnologia",
+    subtitle: "Sistemas e apps",
     x: 645,
     y: 132,
     icon: Code2,
+    highlight: true,
+    isBrand: true,
   },
   {
     id: "sistemas",
@@ -84,10 +97,12 @@ const NODES: NodeSpec[] = [
   {
     id: "hub-ia",
     label: "Hub IA",
+    subtitle: "Conexões & inovação",
     x: 785,
     y: 200,
     icon: BrainCircuit,
     highlight: true,
+    isBrand: true,
   },
   {
     id: "conexoes",
@@ -99,6 +114,7 @@ const NODES: NodeSpec[] = [
   {
     id: "numvapt",
     label: "NumVapt",
+    subtitle: "Marketing com IA",
     x: 645,
     y: 268,
     logo: "/brand/numvapt-logo.png",
@@ -106,6 +122,7 @@ const NODES: NodeSpec[] = [
     logoClass: "h-6 max-w-[52px]",
     href: EXTERNAL.numvaptSite,
     highlight: true,
+    isBrand: true,
   },
   {
     id: "solucoes",
@@ -125,7 +142,11 @@ const PATHS = [
   { d: "M 795 334 C 720 334, 695 268, 645 268 C 598 268, 588 216, 552 216", delay: "1.75s" },
 ];
 
+const MOBILE_BRANDS = NODES.filter((n) => n.isBrand);
+
 export function EcosystemGraph() {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
   return (
     <div className="mt-14">
       <div className="relative mx-auto hidden aspect-[1000/400] w-full max-w-[1060px] md:block">
@@ -166,19 +187,45 @@ export function EcosystemGraph() {
           <div className="absolute left-1/2 top-1/2 size-[130px] -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-[#2bb3d6]/38" />
         </div>
 
-        <div className="absolute left-1/2 top-1/2 z-10 flex size-[106px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[24px] border border-[#2bb3d6]/55 bg-[radial-gradient(circle_at_50%_65%,rgba(0,121,161,0.45),#071219_78%)] shadow-[0_0_75px_-12px_rgba(43,179,214,0.7)]">
+        {/* Central Grupo G3MB Hub with smooth hover zoom */}
+        <div
+          onMouseEnter={() => setHoveredId("g3mb-hub")}
+          onMouseLeave={() => setHoveredId(null)}
+          className={`absolute left-1/2 top-1/2 flex size-[106px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[24px] border bg-[radial-gradient(circle_at_50%_65%,rgba(0,121,161,0.45),#071219_78%)] transition-all duration-300 ease-[cubic-bezier(.16,1,.3,1)] ${
+            hoveredId === "g3mb-hub"
+              ? "z-30 scale-[1.2] border-[#84daf2] shadow-[0_0_95px_-8px_rgba(43,179,214,0.95)]"
+              : "z-10 border-[#2bb3d6]/55 shadow-[0_0_75px_-12px_rgba(43,179,214,0.7)]"
+          }`}
+        >
           <img src={BRAND.logoWhite} alt="Grupo G3MB" className="h-8 w-auto object-contain" />
         </div>
 
         {NODES.map((node) => {
           const Icon = node.icon;
+          const isHovered = hoveredId === node.id;
+          const isDimmed = hoveredId !== null && !isHovered && hoveredId !== "g3mb-hub";
+
           const tileInner = (
-            <div className="group flex flex-col items-center">
+            <div
+              onMouseEnter={() => setHoveredId(node.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              className={`group flex flex-col items-center transition-all duration-300 ease-[cubic-bezier(.16,1,.3,1)] ${
+                isHovered
+                  ? node.isBrand
+                    ? "scale-[1.35]"
+                    : "scale-[1.18]"
+                  : isDimmed
+                    ? "scale-95 opacity-45"
+                    : "scale-100 opacity-100"
+              }`}
+            >
               <div
-                className={`flex size-[68px] items-center justify-center rounded-[18px] border transition-all duration-300 ${
-                  node.highlight
-                    ? "border-[#2bb3d6]/45 bg-[#0c161d] shadow-[0_0_32px_-10px_rgba(43,179,214,0.55)] group-hover:border-[#2bb3d6]"
-                    : "border-white/[0.11] bg-[#0b1015] group-hover:border-white/30"
+                className={`flex size-[72px] items-center justify-center rounded-[20px] border transition-all duration-300 ${
+                  isHovered
+                    ? "border-[#84daf2] bg-[#0e1e28] shadow-[0_0_52px_-6px_rgba(43,179,214,0.9)]"
+                    : node.highlight
+                      ? "border-[#2bb3d6]/45 bg-[#0c161d] shadow-[0_0_32px_-10px_rgba(43,179,214,0.55)]"
+                      : "border-white/[0.11] bg-[#0b1015]"
                 }`}
               >
                 {node.logo ? (
@@ -193,16 +240,33 @@ export function EcosystemGraph() {
                       src={node.logo}
                       alt={node.label}
                       loading="lazy"
-                      className={`w-auto object-contain ${node.logoClass ?? "h-6 max-w-[52px]"}`}
+                      className={`w-auto object-contain transition-transform duration-300 ${
+                        node.logoClass ?? "h-6 max-w-[54px]"
+                      }`}
                     />
                   </div>
                 ) : Icon ? (
                   <Icon className="size-6 text-[#84daf2]" />
                 ) : null}
               </div>
-              <span className="mt-2 whitespace-nowrap text-[12px] font-medium text-[#94a0ad] transition-colors group-hover:text-[#f2f5f7]">
+
+              <span
+                className={`mt-2 whitespace-nowrap text-[12px] font-medium transition-colors duration-200 ${
+                  isHovered ? "text-white" : "text-[#94a0ad]"
+                }`}
+              >
                 {node.label}
               </span>
+
+              {node.subtitle && (
+                <span
+                  className={`mt-0.5 whitespace-nowrap text-[10px] text-[#84daf2] transition-all duration-200 ${
+                    isHovered ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+                  }`}
+                >
+                  {node.subtitle}
+                </span>
+              )}
             </div>
           );
 
@@ -210,10 +274,12 @@ export function EcosystemGraph() {
             <div
               key={node.id}
               style={{ left: `${node.x / 10}%`, top: `${node.y / 4}%` }}
-              className="absolute z-10 -translate-x-1/2 -translate-y-1/2"
+              className={`absolute -translate-x-1/2 -translate-y-1/2 transition-[z-index] ${
+                isHovered ? "z-30" : "z-10"
+              }`}
             >
               {node.href ? (
-                <a href={node.href} target="_blank" rel="noreferrer">
+                <a href={node.href} target="_blank" rel="noreferrer" className="block">
                   {tileInner}
                 </a>
               ) : (
@@ -224,25 +290,44 @@ export function EcosystemGraph() {
         })}
       </div>
 
-      <div className="grid grid-cols-3 gap-3 md:hidden">
-        {NODES.slice(0, 6).map((node) => {
+      {/* Mobile Ecosystem Grid: all 6 core brands/pillars with clean touch zoom feedback */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:hidden">
+        {MOBILE_BRANDS.map((node) => {
           const Icon = node.icon;
-          return (
-            <div
-              key={node.id}
-              className="flex flex-col items-center rounded-[18px] border border-white/[0.1] bg-[#0c1217] p-4 text-center"
-            >
-              {node.logo ? (
-                <img
-                  src={node.logo}
-                  alt={node.label}
-                  className={`w-auto object-contain ${node.logoClass ?? "h-6 max-w-[52px]"}`}
-                />
-              ) : Icon ? (
-                <Icon className="size-5 text-[#84daf2]" />
-              ) : null}
-              <span className="mt-2 text-[12px] font-medium text-[#94a0ad]">{node.label}</span>
+          const card = (
+            <div className="flex h-full flex-col items-center justify-center rounded-[18px] border border-white/[0.1] bg-[#0c1217] p-4 text-center transition-transform duration-200 active:scale-[1.04]">
+              <div className="flex h-10 items-center justify-center">
+                {node.logo ? (
+                  <div
+                    className={
+                      node.logoLightBg
+                        ? "flex items-center justify-center rounded-lg bg-[#f2f5f7] px-2 py-1"
+                        : "flex items-center justify-center"
+                    }
+                  >
+                    <img
+                      src={node.logo}
+                      alt={node.label}
+                      className={`w-auto object-contain ${node.logoClass ?? "h-6 max-w-[60px]"}`}
+                    />
+                  </div>
+                ) : Icon ? (
+                  <Icon className="size-6 text-[#84daf2]" />
+                ) : null}
+              </div>
+              <span className="mt-2.5 text-[13px] font-medium text-[#f2f5f7]">{node.label}</span>
+              {node.subtitle && (
+                <span className="mt-0.5 text-[11px] text-[#94a0ad]">{node.subtitle}</span>
+              )}
             </div>
+          );
+
+          return node.href ? (
+            <a key={node.id} href={node.href} target="_blank" rel="noreferrer" className="block">
+              {card}
+            </a>
+          ) : (
+            <div key={node.id}>{card}</div>
           );
         })}
       </div>
