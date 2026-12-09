@@ -38,7 +38,7 @@ export function Header() {
                 scrolled ? "max-w-0 border-l-0 pl-0 opacity-0" : "max-w-[260px] opacity-100",
               )}
             >
-              O potencial de cada um.
+              A força de todos.
             </span>
           </Link>
 
